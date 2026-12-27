@@ -55,7 +55,7 @@ extension HookInstaller {
 
     /// `--remove` for Codex: takes only Juggle's entry out of ~/.codex/hooks.json again. Whether the file changed.
     @discardableResult
-    func removeCodexHook() -> Bool { removeHooks(running: codexCommand, from: codexHooksFile) }
+    func removeCodexHook() -> Bool { removeHooks(running: [codexCommand], from: codexHooksFile) }
 
     /// Codex is installed and its hooks file can be read, but Juggle's entry isn't in it (Codex came after the hooks
     /// were added, or they were added by an older Juggle): the checklist offers to add it.

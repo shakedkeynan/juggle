@@ -102,6 +102,7 @@ Tell the user in two or three lines: the widget is installed, how to use it (hov
 
 ## Troubleshooting
 
+- A click on a session that needs you goes to it instead of opening its question: only Claude Code 2.1.267 or later, in a terminal, can be answered from Juggle. Run `bash install.sh` again after updating Claude Code (it changes the `PermissionRequest` hook to one that waits for the answer), then start a new session.
 - Claude desktop app sessions don't appear: first check that the Juggle switch is on in System Settings › Privacy & Security › Accessibility (it resets after every update), and that **Watch Claude Desktop Chats (Beta)** is ticked in the widget's right-click menu.
 
 - A Claude Code session shows no live status: send a new prompt in it first. Then test the app with

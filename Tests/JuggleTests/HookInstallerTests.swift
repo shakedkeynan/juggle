@@ -100,7 +100,7 @@ final class HookInstallerTests: XCTestCase {
     func testDoesExactlyWhatAddHooksDoes() throws {
         let python = "/usr/bin/python3"
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: python), "no python3 here")
-        for version in ["2.1.300", "2.1.400", "2.0.45", "2.1.118", "1.0.0"] {
+        for version in ["2.1.300", "2.1.400", "2.1.266", "2.1.267", "2.0.45", "2.1.118", "1.0.0"] {
             try buildHome()
             try write("#!/bin/sh\necho '\(version) (Claude Code)'\n", home + "/bin/claude")
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/bin/claude")
@@ -203,7 +203,8 @@ final class HookInstallerTests: XCTestCase {
         XCTAssertEqual(installer.addClaudeCodeHooks(to: path, version: [2, 0, 44]), .added(HookInstaller.events))
         XCTAssertNil(read(path + ".bak"), "no backup of a file that was not there")
         XCTAssertEqual(installer.addClaudeCodeHooks(to: path, version: [2, 1, 118]), .added(["PermissionRequest"]))
-        XCTAssertEqual(installer.addClaudeCodeHooks(to: path, version: [2, 1, 267]), .added(["PostToolUseFailure", "StopFailure"]))
+        XCTAssertEqual(installer.addClaudeCodeHooks(to: path, version: [2, 1, 267]),
+                       .added(["PermissionRequest", "PostToolUseFailure", "StopFailure"])) // (its entry now waits for an answer)
         XCTAssertEqual(installer.addClaudeCodeHooks(to: path, version: [2, 2, 0]), .added(["Interrupt"]))
         let other = home + "/.claude-x/settings.json"
         try write("{\"hooks\": {\"Interrupt\": []}}", other)

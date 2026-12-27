@@ -15,6 +15,8 @@ struct SessionRow: View, Equatable {
     var selected = false
     /// The pointer is on this row whatever the mouse says: for a picture drawn off screen, where there is no mouse.
     var pointerShown = false
+    /// Opens the reply card; nil for a session that takes no messages (its row has no reply button).
+    var onReply: (() -> Void)?
     let action: () -> Void
     let onPin: () -> Void
     let onClose: () -> Void
@@ -30,6 +32,7 @@ struct SessionRow: View, Equatable {
     private var hovering: Bool { (pointerShown || (pointerIn && hover.id == session.id)) && (!keyboard || selected) }
     @State private var hoveringClose = false
     @State private var hoveringPin = false
+    @State private var hoveringReply = false
 
     /// The remove and pin buttons, side by side with a little air between them (two small targets
     /// that do different things). Their glyphs sit in 24 pt of room each, so the two reach `overhang`
@@ -65,7 +68,8 @@ struct SessionRow: View, Equatable {
         let restMark: CGFloat = session.pinned ? Self.pinMark : 0
         // The return glyph of the selected row: in the pin's place, until the mouse brings the buttons.
         let returnMark = selected && !showButtons
-        let cover: CGFloat = showButtons ? Self.buttons - restMark : returnMark ? max(Self.returnGlyph - restMark, 0) : 0
+        let buttons = Self.buttons + (onReply == nil ? 0 : 24 + Self.buttonGap)
+        let cover: CGFloat = showButtons ? buttons - restMark : returnMark ? max(Self.returnGlyph - restMark, 0) : 0
         Button(action: action) {
             HStack(spacing: Metrics.symbolGap) {
                 StatusDot(status: session.status, size: Metrics.symbol, unseen: session.unseen, failed: session.failed,
@@ -121,6 +125,20 @@ struct SessionRow: View, Equatable {
                     .opacity(returnMark ? 1 : 0)
                     .accessibilityHidden(true)
                 HStack(spacing: Self.buttonGap) {
+                    if let onReply {
+                        Button(action: onReply) {
+                            Image(systemName: "arrowshape.turn.up.left.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(hoveringReply ? .white : Ink.quiet.colour)
+                                .frame(width: 24, height: 24)
+                                .background(Circle().fill(Color.white.opacity(hoveringReply ? 0.14 : 0)))
+                                .contentShape(Circle().inset(by: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hoveringReply = $0 }
+                        .help("Reply")
+                        .accessibilityLabel("Reply")
+                    }
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .bold))

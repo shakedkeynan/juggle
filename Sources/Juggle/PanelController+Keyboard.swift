@@ -137,11 +137,11 @@ extension PanelController {
         return true
     }
 
-    /// Return: the same as a click on the selected row (it is seen now), and the list closes.
+    /// Return: the same as a click on the selected row, and the list closes.
     private func goToSelected() {
         guard let id = keys.selected, let session = store.sessions.first(where: { $0.id == id }) else { return }
         leaveKeyboard(close: true)
-        store.jump(to: session)
+        openSession(session)
     }
 
     // MARK: - ⌃⌥N

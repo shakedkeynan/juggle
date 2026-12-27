@@ -107,13 +107,18 @@ struct SessionList: View {
                                     SessionRow(session: session, compact: compact, loose: !group.headed,
                                                armed: controller.rowButtonsArmed, keyboard: keys.active,
                                                selected: keys.active && keys.selected == session.id,
-                                               action: { go(to: session) },
+                                               onReply: session.takesMessages ? { controller.reply(to: session) } : nil,
+                                               action: { open(session) },
                                                onPin: { store.togglePin(session.id) },
                                                onClose: { store.remove(session.id) })
                                     .equatable()
                                     .id(session.id) // (what the keyboard scrolls to)
                                     .transition(.collapse)
                                     .contextMenu {
+                                        if session.takesMessages {
+                                            Button("Reply\u{2026}") { controller.reply(to: session) }
+                                            Button("Go to Session") { go(to: session) }
+                                        }
                                         Button(session.pinned ? "Unpin" : "Pin to Top") { store.togglePin(session.id) }
                                         Button("Remove from List") { store.remove(session.id) }
                                         Divider()
@@ -180,6 +185,12 @@ struct SessionList: View {
         .modifier(Surface(shape: shape, outline: Theme.violetText.opacity(0.18),
                           shadow: compact ? (0.3, 9, 4) : (0.34, 12, 6)))
         .contextMenu { WidgetMenu(store: store, controller: controller) }
+    }
+
+    /// A click on a row: the session's open prompt on a card when it can be answered here, else the session itself.
+    private func open(_ session: Session) {
+        controller.openSession(session)
+        if !store.query.isEmpty { store.query = "" }
     }
 
     /// Goes to a session. A search has then done its work: it ends, so the list can close again.

@@ -26,6 +26,7 @@ final class SessionStore: ObservableObject {
                 let now = Set(sessions.map(\.id))
                 restorable.subtract(oldValue.map(\.id).filter { !now.contains($0) })
             }
+            if !openAsks.isEmpty { dropSettledAsks() }
             onChange?()
             // (A live line alone is never saved: see `setLive`.)
             if !liveOnly { scheduleSave() }
@@ -68,6 +69,10 @@ final class SessionStore: ObservableObject {
     var liveOnly = false
     /// What sessions ask and do right now, as their hooks and Codex's say (see `LiveBook`).
     let liveBook = LiveBook()
+    /// The prompts of Claude Code sessions that can be answered here, oldest first (see `OpenAsk`). In memory only.
+    @Published var openAsks: [OpenAsk] = []
+    /// The hooks waiting for those answers, by the ask's id.
+    var heldReplies: [UUID: HookServer.HeldReply] = [:]
     /// What's typed in the search box.
     @Published var query = "" {
         didSet { onChange?() }

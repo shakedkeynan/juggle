@@ -33,6 +33,15 @@ struct HookInstaller {
     /// Where the hook script goes, and the command every entry runs (`HOOK_CMD`).
     var hookCommand: String { join(home, ".claude/hooks/sessions-hook.sh") }
 
+    /// What PermissionRequest runs from Claude Code `askSince` on (`ASK_CMD`, `ASK_SINCE`): the hook waits for the
+    /// answer given in Juggle, while Claude Code shows its own prompt.
+    var askCommand: String { hookCommand + " ask" }
+    static let askSince = [2, 1, 267]
+    static func asks(_ event: String, version: [Int]?) -> Bool {
+        guard event == "PermissionRequest", let version else { return false }
+        return !version.lexicographicallyPrecedes(askSince)
+    }
+
     /// Juggle's record of the Claude Code config folders it has seen in use (`Profiles`).
     var profilesFile: String { join(home, "Library/Application Support/Juggle/profiles.json") }
 
@@ -108,14 +117,21 @@ struct HookInstaller {
         var added: [String] = []
         for event in Self.events + newer {
             let groups = hooks[event] ?? .array([])
-            guard case var .array(list) = groups, let runs = Self.runs(hookCommand, in: list) else { return .unreadable }
-            if runs {
-                hooks.set(event, groups)
+            guard case var .array(list) = groups, let plain = Self.runs(hookCommand, in: list),
+                  let waits = Self.runs(askCommand, in: list) else { return .unreadable }
+            let asks = Self.asks(event, version: version)
+            if plain || waits {
+                if asks, !waits {
+                    hooks.set(event, .array(Self.waiting(hookCommand, becomes: askCommand, in: list)))
+                    added.append(event)
+                } else {
+                    hooks.set(event, groups)
+                }
                 continue
             }
             var group = SettingsJSON.object([
-                ("hooks", .array([.object([("type", .string("command")), ("command", .string(hookCommand)),
-                                           ("timeout", .number("5"))])]))
+                ("hooks", .array([.object([("type", .string("command")), ("command", .string(asks ? askCommand : hookCommand)),
+                                           ("timeout", .number(asks ? "600" : "5"))])]))
             ])
             if Self.needsMatcher.contains(event) { group.set("matcher", .string("*")) }
             list.append(group)
@@ -134,11 +150,27 @@ struct HookInstaller {
 
     /// `remove()`: takes the hook out of one settings file again. Whether the file changed.
     @discardableResult
-    func removeClaudeCodeHooks(from path: String) -> Bool { removeHooks(running: hookCommand, from: path) }
+    func removeClaudeCodeHooks(from path: String) -> Bool { removeHooks(running: [hookCommand, askCommand], from: path) }
 
-    /// `remove()`: takes every entry that runs `command` out of one hooks file (Claude Code's settings.json or
+    /// The first entry that runs `command`, changed in place to wait for an answer (`becomes`).
+    private static func waiting(_ command: String, becomes ask: String, in groups: [SettingsJSON]) -> [SettingsJSON] {
+        var groups = groups
+        for g in groups.indices {
+            guard case var .array(entries)? = groups[g]["hooks"] else { continue }
+            for e in entries.indices {
+                guard case .string(command)? = entries[e]["command"] else { continue }
+                entries[e].set("command", .string(ask))
+                entries[e].set("timeout", .number("600"))
+                groups[g].set("hooks", .array(entries))
+                return groups
+            }
+        }
+        return groups
+    }
+
+    /// `remove()`: takes every entry that runs one of `commands` out of one hooks file (Claude Code's settings.json or
     /// Codex's hooks.json), and any group or event left empty. Whether the file changed.
-    func removeHooks(running command: String, from path: String) -> Bool {
+    func removeHooks(running commands: Set<String>, from path: String) -> Bool {
         guard var settings = Self.read(path), case .object = settings, case var .object(events)? = settings["hooks"] else {
             return false
         }
@@ -151,7 +183,7 @@ struct HookInstaller {
                 guard case .object = group else { return false }
                 guard case let .array(entries) = group["hooks"] ?? .array([]) else { return false }
                 let others = entries.filter { entry in
-                    if case .string(command)? = entry["command"] { return false }
+                    if case let .string(command)? = entry["command"] { return !commands.contains(command) }
                     return true
                 }
                 changed = changed || others.count != entries.count
@@ -222,8 +254,9 @@ struct HookInstaller {
                 var all = true
                 for event in events {
                     guard case let .array(groups) = hooks[event] ?? .array([]),
-                          let runs = Self.runs(hookCommand, in: groups) else { return nil }
-                    all = all && runs
+                          let plain = Self.runs(hookCommand, in: groups),
+                          let waits = Self.runs(askCommand, in: groups) else { return nil }
+                    all = all && (waits || (plain && !Self.asks(event, version: version)))
                 }
                 return all
             }

@@ -192,6 +192,8 @@ final class PanelController: ObservableObject {
     let keys = ListKeyboard()
     /// "Nothing needs you" (⌃⌥N with nothing waiting).
     let quiet = QuietNotice()
+    /// The card a session is answered on (see ReplyPanel.swift).
+    private(set) lazy var replies = ReplyPanel(store: store)
     private var collapseWork: DispatchWorkItem?
     private var toastTimers: [UUID: DispatchWorkItem] = [:]
     private let startedAt = Date()
@@ -321,7 +323,7 @@ final class PanelController: ObservableObject {
         toast.onClose = { [weak self] item in self?.dismissToast(item.id) }
         toast.onOpen = { [weak self] item in
             self?.dismissToast(item.id)
-            self?.store.jump(to: item.session)
+            self?.openSession(item.session)
         }
 
         store.onChange = { [weak self] in
@@ -427,6 +429,7 @@ final class PanelController: ObservableObject {
             hideToast()
             panel.orderOut(nil)
             listPanel.orderOut(nil)
+            replies.close()
             // Nothing of a hidden widget is kept drawing (its marks and clocks would run on unseen).
             listMounted = false
         }

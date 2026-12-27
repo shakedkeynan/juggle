@@ -12,6 +12,9 @@ Claude Code, in <config folder>/settings.json, under "hooks", one group appended
   with "matcher": "*" in the group for the events in NEEDS_MATCHER. Events: EVENTS, plus each of
   NEWER_EVENTS when the `claude --version` here is at least that version or the file already has that event.
   HOOK_CMD is "<home>/.claude/hooks/sessions-hook.sh" exactly (not quoted), in every config folder.
+  One exception: from Claude Code ASK_SINCE on, PermissionRequest runs ASK_CMD (HOOK_CMD followed by " ask") with
+  "timeout": 600. It waits for the answer you give in Juggle while Claude Code shows its own prompt. An entry of
+  ours that still runs HOOK_CMD there is changed in place; one that runs ASK_CMD already is left as it is.
 
 Codex, in ~/.codex/hooks.json (only when ~/.codex exists), under "hooks", one group appended:
     "PermissionRequest": [{"hooks": [{"type": "command", "command": CODEX_CMD, "timeout": 5}]}]
@@ -22,7 +25,7 @@ Codex, in ~/.codex/hooks.json (only when ~/.codex exists), under "hooks", one gr
   place in the file. Nothing else in the file is touched, and never its trust: Codex asks the user to
   approve a new hook once, inside Codex (`/hooks`). No installer writes a "trusted_hash" or any other state.
 
-An entry is "ours" when its command is exactly HOOK_CMD (Claude Code) or CODEX_CMD (Codex); --remove takes out
+An entry is "ours" when its command is exactly HOOK_CMD or ASK_CMD (Claude Code) or CODEX_CMD (Codex); --remove takes out
 only those, and drops a group or an event left empty."""
 import json
 import re
@@ -33,6 +36,7 @@ import sys
 from pathlib import Path
 
 HOOK_CMD = str(Path.home() / ".claude" / "hooks" / "sessions-hook.sh")
+ASK_CMD = HOOK_CMD + " ask"
 CODEX_CMD = shlex.quote(HOOK_CMD) + " codex"
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"]
 # Events only newer versions of Claude Code know, with the version that knows them for sure. One is
@@ -42,6 +46,8 @@ EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Noti
 # ends a call that failed (the activity's).
 NEWER_EVENTS = {"PermissionRequest": (2, 0, 45), "PostToolUseFailure": (2, 1, 119),
                 "StopFailure": (2, 1, 267), "Interrupt": (2, 1, 335)}
+# The first Claude Code checked to keep its own prompt usable while a PermissionRequest hook waits.
+ASK_SINCE = (2, 1, 267)
 NEEDS_MATCHER = {"PreToolUse", "PostToolUse", "PermissionRequest", "PostToolUseFailure"}
 CODEX_HOME = Path.home() / ".codex"
 CODEX_EVENTS = ["PermissionRequest"]
@@ -90,7 +96,7 @@ def read(path):
         return None
 
 
-def remove(path, command=HOOK_CMD):
+def remove(path, commands=(HOOK_CMD, ASK_CMD)):
     settings = read(path)
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         return False
@@ -99,7 +105,7 @@ def remove(path, command=HOOK_CMD):
     for event in list(hooks):
         groups = []
         for g in hooks[event]:
-            kept = [h for h in g.get("hooks", []) if h.get("command") != command]
+            kept = [h for h in g.get("hooks", []) if h.get("command") not in commands]
             changed |= len(kept) != len(g.get("hooks", []))
             g["hooks"] = kept
             if kept:
@@ -126,9 +132,14 @@ def add(path, version):
     added = []
     for event in EVENTS + newer:
         groups = hooks.setdefault(event, [])
-        if any(h.get("command") == HOOK_CMD for g in groups for h in g.get("hooks", [])):
+        asks = event == "PermissionRequest" and bool(version) and version >= ASK_SINCE
+        ours = [h for g in groups for h in g.get("hooks", []) if h.get("command") in (HOOK_CMD, ASK_CMD)]
+        if ours:
+            if asks and not any(h["command"] == ASK_CMD for h in ours):
+                ours[0].update(command=ASK_CMD, timeout=600)
+                added.append(event)
             continue
-        group = {"hooks": [{"type": "command", "command": HOOK_CMD, "timeout": 5}]}
+        group = {"hooks": [{"type": "command", "command": ASK_CMD if asks else HOOK_CMD, "timeout": 600 if asks else 5}]}
         if event in NEEDS_MATCHER:
             group["matcher"] = "*"
         groups.append(group)
@@ -171,7 +182,7 @@ if "--remove" in sys.argv:
     for folder in folders:
         if remove(folder / "settings.json"):
             print(f"  {folder / 'settings.json'}: hooks removed")
-    if remove(CODEX_HOME / "hooks.json", CODEX_CMD):
+    if remove(CODEX_HOME / "hooks.json", (CODEX_CMD,)):
         print(f"  {CODEX_HOME / 'hooks.json'}: hook removed")
     sys.exit(0)
 

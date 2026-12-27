@@ -46,9 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         do {
-            server = try HookServer(port: Config.port) { [weak self] body, headers in
+            server = try HookServer(port: Config.port) { [weak self] body, headers, reply in
                 DispatchQueue.main.async {
-                    self?.store.handle(body: body, headers: headers)
+                    self?.store.handle(body: body, headers: headers, reply: reply)
                 }
             }
             server.start()

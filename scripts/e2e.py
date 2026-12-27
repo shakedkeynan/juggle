@@ -315,6 +315,49 @@ def test_a_code_session_claude_ai_says_is_working_is_listed_at_once(j):
     j.wait_for("listed while it works", lambda r: r.get("web-session_e2e0001", {}).get("status") == "thinking")
 
 
+def ask_hook(j, payload, entrypoint="cli"):
+    """The hook script itself, run as Claude Code runs it for a permission prompt: it waits for an answer."""
+    env = dict(os.environ, JUGGLE_PORT=str(j.port), CLAUDE_CODE_ENTRYPOINT=entrypoint)
+    p = subprocess.Popen(["/bin/bash", os.path.join(ROOT, "scripts/sessions-hook.sh"), "ask"], env=env, text=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    j.children.append(p)
+    p.stdin.write(json.dumps(payload))
+    p.stdin.close()
+    return p
+
+
+def ends(p, seconds=5):
+    try:
+        p.wait(seconds)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("the hook still waits")
+    return p.stdout.read()
+
+
+def test_a_prompt_waits_until_it_is_answered_in_the_terminal(j):
+    sid = "e2e00000-0000-4000-8000-0000000000a1"
+    _, transcript = j.running_claude(sid)
+    j.post(hook("UserPromptSubmit", sid, transcript, prompt="Run it"))
+    call = dict(tool_name="Bash", tool_input={"command": "npm test"})
+    waiting = ask_hook(j, hook("PermissionRequest", sid, transcript, **call))
+    j.wait_for("it needs you at once", lambda r: r.get(sid, {}).get("status") == "waiting")
+    time.sleep(1)
+    assert waiting.poll() is None, "the hook did not wait for an answer"
+    assert "npm test" not in j.saved_text(), "what is asked was saved"
+    j.post(hook("PostToolUse", sid, transcript, tool_use_id="t1", **call))
+    j.wait_for("answered in the terminal, it works again", lambda r: r.get(sid, {}).get("status") == "thinking")
+    assert ends(waiting) == "", "a hook nobody answered in Juggle printed something"
+
+
+def test_a_scripted_run_and_a_plan_are_never_held(j):
+    sid = "e2e00000-0000-4000-8000-0000000000a2"
+    _, transcript = j.running_claude(sid)
+    call = hook("PermissionRequest", sid, transcript, tool_name="Bash", tool_input={"command": "ls"})
+    assert ends(ask_hook(j, call, entrypoint="sdk-cli")) == ""
+    plan = hook("PermissionRequest", sid, transcript, tool_name="ExitPlanMode", tool_input={"plan": "Do it"})
+    assert ends(ask_hook(j, plan)) == ""
+
+
 def main():
     if not os.access(BINARY, os.X_OK):
         raise SystemExit(f"No Juggle binary at {BINARY}: run `swift build -c release` first")

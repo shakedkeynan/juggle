@@ -3,6 +3,12 @@ import AppKit
 extension SessionStore {
     // MARK: - Events from the hook and the Chrome extension
 
+    /// `reply`: the hook waits for an answer to what it reports (a permission prompt, a question).
+    func handle(body: Data, headers: [String: String], reply: HookServer.HeldReply?) {
+        handle(body: body, headers: headers)
+        if let reply { hold(reply, body: body, headers: headers) }
+    }
+
     func handle(body: Data, headers: [String: String]) {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
